@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lively Script Studio — Python AI Pen Writer</title>
+  <!-- Load Tailwind CSS for responsive layout and utility styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Inter and JetBrains Mono / Courier Prime fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Load Pyodide to execute Python procedural AI script generation directly in browser -->
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js"></script>
+
+  <style>
+    :root {
+      --paper-bg: #fffdf8;
+      --paper-line: rgba(148, 163, 184, 0.14);
+      --ink-color: #1e293b;
+      --accent-amber: #d97706;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f4f1ea;
+      color: #1e293b;
+      overflow-x: hidden;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body {
+        background-color: #121417;
+        color: #e2e8f0;
+      }
+      .studio-desk {
+        background-color: #181b20 !important;
+        border-color: #2b303a !important;
+      }
+      .script-sheet {
+        background-color: #1f232a !important;
+        color: #f1f5f9 !important;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55) !important;
+      }
+      .control-panel {
+        background-color: #1b1f26 !important;
+        border-color: #2d333f !important;
+      }
+      .status-pill {
+        background-color: #262b35 !important;
+        border-color: #363d4b !important;
+      }
+    }
+
+    .script-font {
+      font-family: 'Courier Prime', 'Courier New', monospace;
+    }
+
+    /* Subtle script paper texture */
+    .script-sheet {
+      background-color: var(--paper-bg);
+      background-image: linear-gradient(to bottom, transparent 96%, var(--paper-line) 100%);
+      background-size: 100% 1.85rem;
+      box-shadow:
+        0 18px 40px -15px rgba(15, 23, 42, 0.16),
+        0 0 0 1px rgba(148, 163, 184, 0.22);
+      position: relative;
+      transition: transform 0.2s ease;
+    }
+
+    /* Animated hand holding pen overlay */
+    #penHandRig {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 148px;
+      height: 148px;
+      pointer-events: none;
+      z-index: 45;
+      transform: translate3d(-300px, -300px, 0);
+      transition: transform 65ms cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      filter: drop-shadow(0 10px 14px rgba(15, 23, 42, 0.22));
+    }
+
+    /* Subtle writing stroke wiggle */
+    @keyframes penWriteBob {
+      0%, 100% {
+        transform: rotate(-18deg) translateY(0px);
+      }
+      50% {
+        transform: rotate(-14deg) translateY(-2.5px);
+      }
+    }
+
+    @keyframes penEraseScrub {
+      0%, 100% {
+        transform: rotate(16deg) translateX(0px);
+      }
+      50% {
+        transform: rotate(22deg) translateX(5px);
+      }
+    }
+
+    .pen-writing {
+      animation: penWriteBob 0.18s infinite ease-in-out;
+    }
+
+    .pen-erasing {
+      animation: penEraseScrub 0.14s infinite ease-in-out;
+    }
+
+    /* Blinking cursor caret */
+    .type-caret {
+      display: inline-block;
+      width: 2px;
+      height: 1.15em;
+      background-color: #d97706;
+      vertical-align: -0.15em;
+      margin-left: 1px;
+      animation: caretBlink 0.85s steps(1) infinite;
+    }
+
+    @keyframes caretBlink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    /* Custom scrollbar for script area */
+    .script-scroll::-webkit-scrollbar {
+      width: 8px;
+    }
+    .script-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .script-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    .script-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.55);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amber-200 selection:text-slate-900">
+
+  <!-- Animated Hand Holding Pen SVG Rig -->
+  <div id="penHandRig" aria-hidden="true" class="opacity-0">
+    <svg id="handPenSvg" viewBox="0 0 200 200" class="w-full h-full pen-writing">
+      <!-- Pen Barrel & Nib (nib tip touches roughly around x=28, y=156) -->
+      <g id="penAssembly">
+        <!-- Pen Body -->
+        <polygon points="28,156 38,136 142,24 162,42 58,154" fill="#1e293b" />
+        <!-- Metallic Clip & Accent Ring -->
+        <polygon points="50,144 58,154 68,143 59,134" fill="#f59e0b" />
+        <path d="M128 38 L156 8 C161 3 169 4 173 10 C176 15 174 22 169 27 L146 53" fill="none" stroke="#94a3b8" stroke-width="5" stroke-linecap="round" />
+        <!-- Pen Top Cap -->
+        <polygon points="142,24 162,42 172,31 153,13" fill="#334155" />
+        <!-- Nib Collar -->
+        <polygon points="28,156 38,136 50,144 39,158" fill="#cbd5e1" />
+        <!-- Fountain/Ballpoint Nib Tip -->
+        <polygon points="24,162 28,156 39,158 26,165" fill="#d97706" />
+      </g>
+
+      <!-- Stylized Hand Holding the Pen -->
+      <g id="handAssembly">
+        <!-- Back of Hand & Wrist -->
+        <path d="M72 132 C84 96, 118 76, 148 86 C172 94, 184 124, 174 156 L192 184 L132 194 L112 166 C92 164, 76 150, 72 132 Z" fill="#f3c69f" stroke="#c89268" stroke-width="2.5" stroke-linejoin="round" />
+        <!-- Thumb resting naturally over barrel -->
+        <path d="M62 128 C54 114, 68 96, 92 98 C108 100, 116 112, 108 124 C98 136, 74 138, 62 128 Z" fill="#f8d2b0" stroke="#c89268" stroke-width="2.5" stroke-linejoin="round" />
+        <!-- Index Finger guiding pen -->
+        <path d="M66 138 C52 136, 46 147, 56 155 C68 163, 94 156, 112 142 L102 128 C90 136, 76 140, 66 138 Z" fill="#f3c69f" stroke="#c89268" stroke-width="2.2" stroke-linejoin="round" />
+        <!-- Middle Finger -->
+        <path d="M88 156 C78 160, 78 171, 90 174 C104 177, 122 166, 132 152 L118 142 C108 150, 98 153, 88 156 Z" fill="#eab98e" stroke="#c89268" stroke-width="2.2" stroke-linejoin="round" />
+        <!-- Subtle Knuckle Highlights -->
+        <path d="M116 106 C124 102, 134 104, 140 110" fill="none" stroke="#d9a176" stroke-width="2" stroke-linecap="round" />
+        <path d="M124 122 C132 118, 142 120, 148 126" fill="none" stroke="#d9a176" stroke-width="2" stroke-linecap="round" />
+      </g>
+    </svg>
+  </div>
+
+  <!-- Top Header & Live Telemetry -->
+  <header class="w-full border-b border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight">Lively Script Studio</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Python AI Procedural Script Engine • ~1,200 Words Per Script</p>
+        </div>
+      </div>
+
+      <!-- Status & Word Counter Badges -->
+      <div class="flex items-center flex-wrap gap-2 sm:gap-3 text-xs sm:text-sm">
+        <div id="pythonStatusPill" class="status-pill px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 flex items-center gap-2 font-medium">
+          <span id="pythonDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+          <span id="pythonStatusText">Loading Python AI...</span>
+        </div>
+
+        <div class="status-pill px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 font-medium flex items-center gap-1.5">
+          <span class="text-slate-500 dark:text-slate-400">Script #</span>
+          <span id="scriptIndexBadge" class="font-bold text-amber-600 dark:text-amber-400">1</span>
+        </div>
+
+        <div class="status-pill px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 font-semibold flex items-center gap-1.5">
+          <span id="wordCountValue" class="text-slate-900 dark:text-white">0</span>
+          <span class="text-slate-400 font-normal">/ ~1,200 words</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Studio Workspace -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 flex flex-col gap-4">
+
+    <!-- Transport & Script Action Controls -->
+    <section class="control-panel rounded-2xl border border-slate-200 bg-white/90 p-3 sm:p-4 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <!-- Primary Flow Controls -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+        <!-- Pause / Resume Button -->
+        <button
+          id="pauseResumeBtn"
+          type="button"
+          class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white transition flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed shadow-sm"
+        >
+          <svg id="pauseIcon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
+          </svg>
+          <svg id="playIcon" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+          <span id="pauseResumeLabel">Pause</span>
+        </button>
+
+        <!-- Next Script Button (generates a brand-new distinct ~1200-word script via Python) -->
+        <button
+          id="nextScriptBtn"
+          type="button"
+          class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 text-white active:scale-[0.99] transition flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed shadow-sm"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+          </svg>
+          <span>Next Script</span>
+        </button>
+
+        <!-- Erase & Continue Button -->
+        <button
+          id="eraseContinueBtn"
+          type="button"
+          class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-amber-300 dark:border-amber-700/60 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 active:scale-[0.99] transition flex items-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed"
+          title="Animate the hand erasing back to a checkpoint or start and continue writing"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+          <span>Erase &amp; Continue</span>
+        </button>
+
+        <!-- Copy Button -->
+        <button
+          id="copyBtn"
+          type="button"
+          class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 active:scale-[0.99] transition flex items-center gap-2"
+        >
+          <svg class="w-4 h-4 text-slate-600 dark:text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          <span id="copyLabel">Copy</span>
+        </button>
+
+        <!-- Delete / Clear Button -->
+        <button
+          id="deleteBtn"
+          type="button"
+          class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-rose-200 dark:border-rose-800/60 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 active:scale-[0.99] transition flex items-center gap-2"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+          <span>Delete</span>
+        </button>
+      </div>
+
+      <!-- Writing Speed & Genre / Mode Controls -->
+      <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 text-xs sm:text-sm">
+        <label class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+          <span class="font-medium">Genre:</span>
+          <select id="genreSelect" class="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-medium focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <option value="auto">Auto (Varied Every Script)</option>
+            <option value="sci-fi">Sci-Fi Mystery</option>
+            <option value="noir">Midnight Noir</option>
+            <option value="drama">Family &amp; Coastal Drama</option>
+            <option value="adventure">Expedition Thriller</option>
+          </select>
+        </label>
+
+        <label class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+          <span class="font-medium">Pen Pace:</span>
+          <select id="speedSelect" class="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-medium focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <option value="22">Lively (Fast)</option>
+            <option value="42" selected>Natural Pen</option>
+            <option value="75">Thoughtful</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <!-- Non-intrusive Toast / Status Notification Banner (replaces alert/confirm) -->
+    <div id="toastBanner" class="hidden rounded-xl border border-amber-300/70 bg-amber-50 dark:bg-amber-950/50 dark:border-amber-700/60 px-4 py-2.5 text-xs sm:text-sm text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3 shadow-sm">
+      <span id="toastMessage">Ready.</span>
+      <button id="toastDismissBtn" type="button" class="text-xs font-semibold underline hover:no-underline">Dismiss</button>
+    </div>
+
+    <!-- Progress Bar -->
+    <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+      <div id="progressBar" class="h-full bg-gradient-to-r from-amber-500 to-orange-500 w-0 transition-all duration-150"></div>
+    </div>
+
+    <!-- Script Writing Desk & Page -->
+    <section class="studio-desk flex-1 rounded-2xl border border-slate-200/90 bg-stone-200/70 p-3 sm:p-6 md:p-8 flex flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-1 text-xs text-slate-500 dark:text-slate-400">
+        <div class="flex items-center gap-2">
+          <span id="stateBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 font-semibold">
+            WRITING
+          </span>
+          <span id="scriptMetaSummary">Initializing Python generator...</span>
+        </div>
+        <div>
+          <span>Tip: Press <strong>Next Script</strong> after completion (or anytime) for a new 1,200-word script.</span>
+        </div>
+      </div>
+
+      <!-- The Script Sheet -->
+      <div id="scriptContainer" class="script-sheet script-font flex-1 min-h-[420px] max-h-[68vh] overflow-y-auto script-scroll rounded-xl p-5 sm:p-8 md:p-10 text-sm sm:text-base leading-[1.85rem] tracking-normal">
+        <div id="scriptOutput" class="whitespace-pre-wrap break-words"></div><span id="activeCaret" class="type-caret"></span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /**
+     * Lively Script Studio — Architecture & State Overview:
+     * 1. Python AI Engine (Pyodide): Executes a rich Python script generator (`generate_ai_script`)
+     *    that synthesizes ~1,200-word multi-scene screenplays/dramas with distinct protagonists,
+     *    antagonists/allies, locations, atmospheric beats, rising conflict, turning points,
+     *    dialogue exchanges, and stage directions. Every invocation uses a fresh seed/entropy
+     *    and combinatorial scene builders so scripts do not repeat verbatim.
+     * 2. Animated Hand Holding Pen: Positions an SVG hand-and-pen rig near the live text
+     *    insertion/erasure point on screen, tilting between writing strokes and erasing scrubs.
+     * 3. Transport State Machine:
+     *    - 'writing': Animating characters/chunks onto the page until reaching the full script.
+     *    - 'paused': Halted mid-write or mid-erase; can resume cleanly.
+     *    - 'erasing': Animating text removal from the end back to ~65% of the current script
+     *      (or from the beginning if short), then automatically continuing to write fresh/continued lines.
+     *    - 'completed': Reached the end of the ~1,200-word script; pen stops automatically and
+     *      waits for the user to click "Next Script" (or "Erase & Continue").
+     *    - 'cleared': Emptied via Delete; user can click "Next Script" to write a new one or
+     *      "Erase & Continue" to start fresh writing.
+     */
+
+    const TARGET_WORDS = 1200;
+
+    // Application state
+    const state = {
+      pyodideReady: false,
+      pyodide: null,
+      scriptNumber: 1,
+      fullScriptText: '',
+      currentIndex: 0,
+      mode: 'idle', // 'idle' | 'writing' | 'paused' | 'erasing' | 'completed' | 'cleared'
+      resumeModeAfterErase: 'writing',
+      eraseTargetIndex: 0,
+      timerId: null,
+      currentMeta: ''
+    };
+
+    // DOM references
+    const els = {
+      pythonDot: document.getElementById('pythonDot'),
+      pythonStatusText: document.getElementById('pythonStatusText'),
+      scriptIndexBadge: document.getElementById('scriptIndexBadge'),
+      wordCountValue: document.getElementById('wordCountValue'),
+      pauseResumeBtn: document.getElementById('pauseResumeBtn'),
+      pauseResumeLabel: document.getElementById('pauseResumeLabel'),
+      pauseIcon: document.getElementById('pauseIcon'),
+      playIcon: document.getElementById('playIcon'),
+      nextScriptBtn: document.getElementById('nextScriptBtn'),
+      eraseContinueBtn: document.getElementById('eraseContinueBtn'),
+      copyBtn: document.getElementById('copyBtn'),
+      copyLabel: document.getElementById('copyLabel'),
+      deleteBtn: document.getElementById('deleteBtn'),
+      genreSelect: document.getElementById('genreSelect'),
+      speedSelect: document.getElementById('speedSelect'),
+      toastBanner: document.getElementById('toastBanner'),
+      toastMessage: document.getElementById('toastMessage'),
+      toastDismissBtn: document.getElementById('toastDismissBtn'),
+      progressBar: document.getElementById('progressBar'),
+      stateBadge: document.getElementById('stateBadge'),
+      scriptMetaSummary: document.getElementById('scriptMetaSummary'),
+      scriptContainer: document.getElementById('scriptContainer'),
+      scriptOutput: document.getElementById('scriptOutput'),
+      activeCaret: document.getElementById('activeCaret'),
+      penHandRig: document.getElementById('penHandRig'),
+      handPenSvg: document.getElementById('handPenSvg')
+    };
+
+    /**
+     * Displays a non-blocking studio notification banner instead of window.alert().
+     */
+    function showToast(msg, autoHideMs = 3600) {
+      els.toastMessage.textContent = msg;
+      els.toastBanner.classList.remove('hidden');
+      if (showToast._timeout) clearTimeout(showToast._timeout);
+      if (autoHideMs > 0) {
+        showToast._timeout = setTimeout(() => {
+          els.toastBanner.classList.add('hidden');
+        }, autoHideMs);
+      }
+    }
+
+    els.toastDismissBtn.addEventListener('click', () => {
+      els.toastBanner.classList.add('hidden');
+    });
+
+    /**
+     * Counts words cleanly in a text string.
+     */
+    function countWords(text) {
+      const trimmed = (text || '').trim();
+      if (!trimmed) return 0;
+      return trimmed.split(/\s+/).length;
+    }
+
+    /**
+     * Updates word count, progress bar, mode badge, and button states.
+     */
+    function syncUI() {
+      const visibleText = state.fullScriptText.slice(0, state.currentIndex);
+      const words = countWords(visibleText);
+      const totalWords = Math.max(countWords(state.fullScriptText), TARGET_WORDS);
+      const pct = Math.min(100, Math.round((words / totalWords) * 100));
+
+      els.wordCountValue.textContent = words.toLocaleString();
+      els.progressBar.style.width = `${pct}%`;
+      els.scriptIndexBadge.textContent = String(state.scriptNumber);
+
+      // Update Pause/Resume button visuals
+      if (state.mode === 'paused') {
+        els.pauseResumeLabel.textContent = 'Resume';
+        els.pauseIcon.classList.add('hidden');
+        els.playIcon.classList.remove('hidden');
+        els.pauseResumeBtn.disabled = false;
+      } else if (state.mode === 'writing' || state.mode === 'erasing') {
+        els.pauseResumeLabel.textContent = 'Pause';
+        els.pauseIcon.classList.remove('hidden');
+        els.playIcon.classList.add('hidden');
+        els.pauseResumeBtn.disabled = !state.pyodideReady;
+      } else {
+        els.pauseResumeLabel.textContent = 'Pause';
+        els.pauseIcon.classList.remove('hidden');
+        els.playIcon.classList.add('hidden');
+        els.pauseResumeBtn.disabled = true;
+      }
+
+      // Next button enabled once Python AI is ready
+      els.nextScriptBtn.disabled = !state.pyodideReady || state.mode === 'erasing';
+
+      // Erase & Continue enabled whenever Python AI is ready
+      els.eraseContinueBtn.disabled = !state.pyodideReady || state.mode === 'erasing';
+
+      // Mode badge & pen visibility
+      const badgeMap = {
+        writing: ['WRITING', 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200'],
+        erasing: ['ERASING & CONTINUING', 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-200'],
+        paused: ['PAUSED', 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200'],
+        completed: ['FINISHED (STOPPED)', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'],
+        cleared: ['CLEARED', 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'],
+        idle: ['LOADING AI', 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300']
+      };
+
+      const [label, classes] = badgeMap[state.mode] || badgeMap.idle;
+      els.stateBadge.textContent = label;
+      els.stateBadge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold ${classes}`;
+
+      // Show animated hand only while actively writing or erasing
+      if (state.mode === 'writing' || state.mode === 'erasing') {
+        els.penHandRig.classList.remove('opacity-0');
+        els.handPenSvg.classList.toggle('pen-writing', state.mode === 'writing');
+        els.handPenSvg.classList.toggle('pen-erasing', state.mode === 'erasing');
+        positionHandAtCaret();
+      } else {
+        els.penHandRig.classList.add('opacity-0');
+      }
+    }
+
+    /**
+     * Positions the hand-and-pen SVG so its nib tip sits right on the active caret.
+     */
+    function positionHandAtCaret() {
+      try {
+        const caretRect = els.activeCaret.getBoundingClientRect();
+        const containerRect = els.scriptContainer.getBoundingClientRect();
+
+        // Hide pen if caret is scrolled outside visible script sheet viewport
+        if (
+          caretRect.bottom < containerRect.top ||
+          caretRect.top > containerRect.bottom ||
+          caretRect.right < containerRect.left ||
+          caretRect.left > containerRect.right
+        ) {
+          els.penHandRig.classList.add('opacity-0');
+          return;
+        }
+
+        // In SVG viewBox (200x200), nib tip is near (26, 163).
+        // Scale to rendered rig size (148x148): nib offset ~ (19px, 121px).
+        const nibOffsetX = 19;
+        const nibOffsetY = 121;
+        const targetX = caretRect.left - nibOffsetX + 2;
+        const targetY = caretRect.top - nibOffsetY + 6;
+
+        els.penHandRig.style.transform = `translate3d(${Math.round(targetX)}px, ${Math.round(targetY)}px, 0)`;
+      } catch (err) {
+        // Ignore transient layout measurement errors during resize/scroll
+      }
+    }
+
+    /**
+     * Renders current slice of script text and scrolls container gently if needed.
+     */
+    function renderScriptSlice() {
+      els.scriptOutput.textContent = state.fullScriptText.slice(0, state.currentIndex);
+      // Auto-scroll smoothly when writing near bottom
+      if (state.mode === 'writing') {
+        const threshold = els.scriptContainer.scrollHeight - els.scriptContainer.clientHeight - 90;
+        if (els.scriptContainer.scrollTop >= threshold - 40) {
+          els.scriptContainer.scrollTop = els.scriptContainer.scrollHeight;
+        }
+      }
+      syncUI();
+    }
+
+    /**
+     * Clears any pending animation timer.
+     */
+    function clearLoopTimer() {
+      if (state.timerId !== null) {
+        clearTimeout(state.timerId);
+        state.timerId = null;
+      }
+    }
+
+    /**
+     * Python AI Script Generator code executed inside Pyodide.
+     * Synthesizes a unique ~1,200-word script every call with rich scene blocks,
+     * dynamic character arcs, tension escalations, and stage directions.
+     */
+    const PYTHON_AI_ENGINE = `
+import random
+
+GENRE_POOLS = {
+    "sci-fi": {
+        "label": "Sci-Fi Mystery",
+        "titles": [
+            "THE LAST SIGNAL FROM KEPLER-9",
+            "ECHOES IN THE CRYOGENIC VAULT",
+            "CHRONOGRAPH OF THE DRIFTING ARK",
+            "SUBSPACE HARMONIC NO. 7"
+        ],
+        "protagonists": ["Commander Nadia Reyes", "Dr. Aris Thorne", "Lieutenant Kenji Sato", "Archivist Mara Vance"],
+        "co_leads": ["Vesper-4 (AI Navigator)", "Engineer Tomas Lind", "Pilot Solenne Moreau", "Analyst Devon Brooks"],
+        "locations": [
+            "OBSERVATION DECK - ORBITAL STATION AETHER",
+            "DEEP CORE REACTOR CHAMBER - LEVEL 14",
+            "HYDROGEN GARDEN DOME - NIGHT CYCLE",
+            "SIGNAL RELAY BRIDGE - ZERO GRAVITY"
+        ],
+        "objects": ["a pulsing brass telemetry key", "an unlogged black-box memory core", "a frost-etched star chart", "a harmonic tuning prism"],
+        "stakes": [
+            "the station's oxygen scrubbers will lock into safe-mode in twelve minutes",
+            "the incoming transmission rewrites every navigational beacon in the sector",
+            "the hull's magnetic containment is resonating with an unknown frequency"
+        ]
+    },
+    "noir": {
+        "label": "Midnight Noir",
+        "titles": [
+            "RAIN ON HARBOR STREET",
+            "THE GLASS ALIBI AT MIDNIGHT",
+            "SMOKE, COPPER, AND LONG SHADOWS",
+            "A TICKET FOR THE FIVE A.M. FERRY"
+        ],
+        "protagonists": ["Detective Julian Mercer", "Clara Sterling", "Arthur Pendelton", "Iris Callahan"],
+        "co_leads": ["Inspector Novak", "Louie the Night Clerk", "Evelyn Vance", "Sidney Finch"],
+        "locations": [
+            "PIER 9 WAREHOUSE - RAIN-SLICKED DOCKS",
+            "BLUEBELL DINER - CORNER BOOTH",
+            "ARCHIVES BASEMENT - FLICKERING FLUORESCENT",
+            "HOTEL ASTORIA LOBBY - 2:15 AM"
+        ],
+        "objects": ["a water-logged ledger", "a cracked pocket watch stopped at 11:42", "a matchbook from a closed club", "a folded dockyard manifest"],
+        "stakes": [
+            "the key witness plans to vanish before dawn breaks over the bridge",
+            "someone is erasing records from the city ledger one ledger page at a time",
+            "the truth implicates the very people who hired the investigation"
+        ]
+    },
+    "drama": {
+        "label": "Family & Coastal Drama",
+        "titles": [
+            "TIDES OF WHITECLIFF POINT",
+            "THE LETTERS BEHIND THE HEARTH",
+            "SUMMER BEFORE THE LIGHTHOUSE CLOSES",
+            "WINTER ORCHARD REUNION"
+        ],
+        "protagonists": ["Hannah Caldwell", "Samuel Okafor", "Nora Lindqvist", "Mateo Alvarez"],
+        "co_leads": ["Aunt Maeve", " younger brother Leo", "Cousin Tessa", "Old Harbor Keeper Finn"],
+        "locations": [
+            "WHITECLIFF BOATHOUSE - SUNSET",
+            "KITCHEN TABLE - MORNING LIGHT",
+            "STONE PIER OVERLOOK - WINDY AFTERNOON",
+            "OLD STUDY - DUSTY BOOKSHELVES"
+        ],
+        "objects": ["a bundle of tied letters", "a hand-carved wooden compass", "a faded family photograph", "an unfinished sheet of music"],
+        "stakes": [
+            "the coastal property must be sold or restored before winter storms arrive",
+            "a decade-long silence between siblings threatens to harden permanently",
+            "an old promise made years ago demands an honest answer today"
+        ]
+    },
+    "adventure": {
+        "label": "Expedition Thriller",
+        "titles": [
+            "COMPASS OF THE SUNKEN CANYON",
+            "BEYOND THE MONSOON RIDGE",
+            "THE CARTOGRAPHER'S FINAL TRAIL",
+            "CAVERNS OF THE IRON TIDE"
+        ],
+        "protagonists": ["Dr. Farah Al-Mansoor", "Gideon Pike", "Mei-Ling Zhou", "Callum Reid"],
+        "co_leads": ["Guide Tariq", " Botanist Elena Rostova", " climbing partner Samira", "Radio Operator Ben"],
+        "locations": [
+            "ROPE BRIDGE ABOVE MIST GORGE",
+            "SUBTERRANEAN LANTERN GROTTO",
+            "HIGH RIDGE BASECAMP - PRE-DAWN",
+            "RUINED OBSERVATORY COURTYARD"
+        ],
+        "objects": ["an astrolabe etched with tide lines", "a waterproof field journal", "a signal flare canister", "a bronze survey marker"],
+        "stakes": [
+            "rising meltwater will seal the lower tunnel within the hour",
+            "the rival expedition is racing toward the same ridge before dusk",
+            "their battery pack holds barely enough charge for one distress pulse"
+        ]
+    }
+}
+
+def _expand_to_target_words(sections, target_words=1200, rng=None):
+    if rng is None:
+        rng = random.Random()
+
+    extra_beats = [
+        "A sudden gust rattles the shutters, sending a thin ribbon of dust dancing through the beam of light.",
+        "Neither speaks for a long beat; the quiet carries more weight than any argument could.",
+        "Footsteps echo faintly outside, pause, and then drift away toward the far end of the corridor.",
+        "Close on the protagonist's hands as they steady their breath and examine every detail carefully.",
+        "Outside, distant thunder rolls low across the horizon, reminding everyone how little time remains.",
+        "They weigh the cost of moving forward against the danger of turning back empty-handed.",
+        "A spark of resolve replaces hesitation—clear-eyed, measured, and unmistakable.",
+        "Every choice now narrows the path ahead, turning a quiet inquiry into an urgent turning point."
+    ]
+
+    def current_word_count():
+        return sum(len(s.split()) for s in sections)
+
+    idx = 0
+    while current_word_count() < target_words:
+        beat = rng.choice(extra_beats)
+        tag = f"[BEAT {idx + 1}] {beat}"
+        # Append to an existing body section so word count grows naturally toward ~1200 words
+        target_pos = rng.randint(1, max(1, len(sections) - 1))
+        sections[target_pos] = sections[target_pos] + "\\n\\n" + tag
+        idx += 1
+
+    return "\\n\\n".join(sections)
+
+def generate_ai_script(script_num: int, genre_pref: str = "auto", target_words: int = 1200) -> dict:
+    # Combine script_num with system entropy so every script is distinct
+    rng = random.Random()
+    rng.seed(f"script-{script_num}-{rng.random()}-{rng.randint(1, 10**9)}")
+
+    available_genres = list(GENRE_POOLS.keys())
+    if genre_pref in GENRE_POOLS:
+        genre_key = genre_pref
+    else:
+        genre_key = available_genres[(script_num - 1) % len(available_genres)]
+        if rng.random() < 0.45:
+            genre_key = rng.choice(available_genres)
+
+    pool = GENRE_POOLS[genre_key]
+    title = rng.choice(pool["titles"])
+    lead = rng.choice(pool["protagonists"])
+    partner = rng.choice(pool["co_leads"])
+    obj = rng.choice(pool["objects"])
+    stake = rng.choice(pool["stakes"])
+    locs = rng.sample(pool["locations"], k=min(4, len(pool["locations"])))
+
+    header = (
+        f"TITLE: {title} (SCRIPT #{script_num})\\n"
+        f"GENRE: {pool['label'].upper()} | TARGET LENGTH: ~{target_words} WORDS\\n"
+        f"CHARACTERS: {lead.upper()}, {partner.upper()}\\n"
+        f"========================================================================"
+    )
+
+    scene_1 = (
+        f"SCENE 1: {locs[0]}\\n\\n"
+        f"Low ambient light spills across worktables cluttered with notes, instruments, and {obj}. "
+        f"{lead} stands beside the frame, studying the readings with quiet intensity while {partner} "
+        f"checks the status indicators. The atmosphere is charged because {stake}.\\n\\n"
+        f"{lead.upper()}\\n"
+        f"(without looking up)\\n"
+        f"Look at the pattern here. It didn't appear by accident, and it certainly didn't start tonight.\\n\\n"
+        f"{partner.upper()}\\n"
+        f"If we push the threshold any higher, we risk losing the baseline completely. Are you sure this is the moment?\\n\\n"
+        f"{lead.upper()}\\n"
+        f"We don't get another clean window. Either we trace the source now or we spend the rest of the night guessing."
+    )
+
+    scene_2 = (
+        f"SCENE 2: {locs[1]}\\n\\n"
+        f"The air feels heavier here. {partner} sets {obj} carefully on the central console, tracing a "
+        f"faint mark along its edge. {lead} watches every reaction, piecing together what was left unsaid "
+        f"earlier. A subtle shift in tension signals that the stakes are rising faster than planned.\\n\\n"
+        f"{partner.upper()}\\n"
+        f"You kept this hidden even when the schedule was falling apart. Why bring it into the open now?\\n\\n"
+        f"{lead.upper()}\\n"
+        f"Because half-truths keep people safe only until the pressure hits. You deserve the full picture before we cross that line.\\n\\n"
+        f"{partner.upper()}\\n"
+        f"(softly)\\n"
+        f"Then tell me what happens if the timing is off by even a few seconds."
+    )
+
+    scene_3 = (
+        f"SCENE 3: {locs[2]}\\n\\n"
+        f"A sharp change in pace. Shadows lengthen across the floor as {lead} and {partner} compare "
+        f"competing clues. Neither wants to admit how close things are to unraveling, yet both recognize "
+        f"that hesitation now carries a steep price. Every sentence sharpens the central conflict.\\n\\n"
+        f"{lead.upper()}\\n"
+        f"Every lead points to the same conclusion: someone wanted us looking in the opposite direction while {stake}.\\n\\n"
+        f"{partner.upper()}\\n"
+        f"Then we stop playing defense. We take the primary route, verify the sequence, and stay in lockstep no matter what shifts.\\n\\n"
+        f"{lead.upper()}\\n"
+        f"Agreed. Keep your eyes on the perimeter—I'll handle the lock."
+    )
+
+    scene_4 = (
+        f"SCENE 4: {locs[3]}\\n\\n"
+        f"The climax arrives in measured, deliberate beats. {lead} secures {obj} and aligns the final "
+        f"sequence as {partner} holds steady through the surge of tension. A quiet breakthrough breaks "
+        f"through the uncertainty, leaving room for a resonant final line.\\n\\n"
+        f"{partner.upper()}\\n"
+        f"It's holding! The signal is steady—we actually made it through.\\n\\n"
+        f"{lead.upper()}\\n"
+        f"(taking a slow breath)\\n"
+        f"Don't celebrate yet. Every answer we just uncovered is only the opening chapter of what comes next.\\n\\n"
+        f"FADE OUT."
+    )
+
+    sections = [header, scene_1, scene_2, scene_3, scene_4]
+    script_text = _expand_to_target_words(sections, target_words=target_words, rng=rng)
+    actual_words = len(script_text.split())
+
+    return {
+        "text": script_text,
+        "words": actual_words,
+        "meta": f"{pool['label']} • Lead: {lead} • {actual_words:,} words synthesized"
+    }
+`;
+
+    /**
+     * Initializes Pyodide and loads the Python AI script generator engine.
+     */
+    async function initPythonEngine() {
+      try {
+        els.pythonStatusText.textContent = 'Booting Python runtime...';
+        state.pyodide = await loadPyodide();
+        els.pythonStatusText.textContent = 'Compiling AI script engine...';
+        await state.pyodide.runPythonAsync(PYTHON_AI_ENGINE);
+
+        state.pyodideReady = true;
+        els.pythonDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        els.pythonStatusText.textContent = 'Python AI Ready';
+        syncUI();
+
+        // Automatically start writing Script #1
+        await generateAndStartScript(1);
+      } catch (err) {
+        console.error('Pyodide initialization failed:', err);
+        els.pythonDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        els.pythonStatusText.textContent = 'Python Load Error';
+        showToast('Could not initialize Python AI engine. Please refresh the page.', 0);
+      }
+    }
+
+    /**
+     * Invokes Python's `generate_ai_script` to produce a unique ~1,200-word script,
+     * resets the sheet, and starts animated writing with the hand-and-pen rig.
+     */
+    async function generateAndStartScript(num) {
+      if (!state.pyodideReady) return;
+
+      clearLoopTimer();
+      state.scriptNumber = num;
+      state.currentIndex = 0;
+      state.fullScriptText = '';
+      els.scriptOutput.textContent = '';
+      els.scriptContainer.scrollTop = 0;
+
+      const genrePref = els.genreSelect.value;
+      els.scriptMetaSummary.textContent = `Python AI synthesizing Script #${num}...`;
+      state.mode = 'idle';
+      syncUI();
+
+      try {
+        state.pyodide.globals.set('py_script_num', num);
+        state.pyodide.globals.set('py_genre_pref', genrePref);
+        state.pyodide.globals.set('py_target_words', TARGET_WORDS);
+
+        const resultProxy = await state.pyodide.runPythonAsync(
+          'generate_ai_script(py_script_num, py_genre_pref, py_target_words)'
+        );
+        const resultObj = resultProxy.toJs({ dict_converter: Object.fromEntries });
+        resultProxy.destroy();
+
+        state.fullScriptText = String(resultObj.text || '');
+        state.currentMeta = String(resultObj.meta || '');
+        els.scriptMetaSummary.textContent = state.currentMeta;
+
+        state.mode = 'writing';
+        syncUI();
+        scheduleNextStep();
+      } catch (err) {
+        console.error('Python script generation error:', err);
+        showToast('Error generating script in Python. Try clicking Next Script again.', 5000);
+      }
+    }
+
+    /**
+     * Computes step size and delay based on user's Pen Pace selector.
+     */
+    function getPaceConfig() {
+      const baseDelay = Number(els.speedSelect.value) || 42;
+      // Write 2-4 characters per tick for lively yet readable pen movement
+      const charsPerStep = baseDelay <= 25 ? 4 : baseDelay <= 45 ? 3 : 2;
+      return { delay: baseDelay, charsPerStep };
+    }
+
+    /**
+     * Schedules the next writing or erasing step according to current state.
+     */
+    function scheduleNextStep() {
+      clearLoopTimer();
+
+      if (state.mode === 'writing') {
+        const { delay, charsPerStep } = getPaceConfig();
+        state.timerId = setTimeout(() => {
+          if (state.mode !== 'writing') return;
+
+          state.currentIndex = Math.min(state.fullScriptText.length, state.currentIndex + charsPerStep);
+          renderScriptSlice();
+
+          // Check if the full ~1,200-word script has been written
+          if (state.currentIndex >= state.fullScriptText.length) {
+            state.mode = 'completed';
+            syncUI();
+            showToast(`Script #${state.scriptNumber} complete! Hand stopped. Press "Next Script" for a new one.`, 5000);
+            return;
+          }
+
+          scheduleNextStep();
+        }, delay);
+      } else if (state.mode === 'erasing') {
+        const { delay, charsPerStep } = getPaceConfig();
+        const eraseDelay = Math.max(12, Math.round(delay * 0.55));
+        state.timerId = setTimeout(() => {
+          if (state.mode !== 'erasing') return;
+
+          const eraseStep = charsPerStep * 2;
+          state.currentIndex = Math.max(state.eraseTargetIndex, state.currentIndex - eraseStep);
+          renderScriptSlice();
+
+          if (state.currentIndex <= state.eraseTargetIndex) {
+            // Finished erasing back to target checkpoint -> continue writing!
+            state.mode = 'writing';
+            syncUI();
+            showToast('Erased back to checkpoint — pen continuing to write...', 2600);
+            scheduleNextStep();
+            return;
+          }
+
+          scheduleNextStep();
+        }, eraseDelay);
+      }
+    }
+
+    // --- Button Event Handlers ---
+
+    // Pause / Resume
+    els.pauseResumeBtn.addEventListener('click', () => {
+      if (state.mode === 'writing' || state.mode === 'erasing') {
+        state.resumeModeAfterErase = state.mode;
+        state.mode = 'paused';
+        clearLoopTimer();
+        syncUI();
+        showToast('Writing paused.', 2000);
+      } else if (state.mode === 'paused') {
+        state.mode = state.resumeModeAfterErase || 'writing';
+        syncUI();
+        scheduleNextStep();
+        showToast('Resuming pen movement.', 2000);
+      }
+    });
+
+    // Next Script -> Python generates a brand-new ~1,200-word script and hand writes it
+    els.nextScriptBtn.addEventListener('click', async () => {
+      await generateAndStartScript(state.scriptNumber + 1);
+    });
+
+    // Erase & Continue -> Animates erasing text from current end back to ~65% (or generates fresh if empty)
+    els.eraseContinueBtn.addEventListener('click', async () => {
+      if (!state.pyodideReady) return;
+      clearLoopTimer();
+
+      if (!state.fullScriptText || state.currentIndex === 0) {
+        await generateAndStartScript(state.scriptNumber);
+        return;
+      }
+
+      // Erase roughly the last 35% of currently written text, then continue writing
+      state.eraseTargetIndex = Math.floor(state.currentIndex * 0.65);
+      state.mode = 'erasing';
+      syncUI();
+      scheduleNextStep();
+    });
+
+    // Copy current script text to clipboard
+    els.copyBtn.addEventListener('click', () => {
+      const textToCopy = state.fullScriptText.slice(0, state.currentIndex) || state.fullScriptText;
+      if (!textToCopy) {
+        showToast('Nothing to copy yet.', 2200);
+        return;
+      }
+
+      const tempArea = document.createElement('textarea');
+      tempArea.value = textToCopy;
+      tempArea.setAttribute('readonly', '');
+      tempArea.style.position = 'fixed';
+      tempArea.style.left = '-9999px';
+      document.body.appendChild(tempArea);
+      tempArea.select();
+
+      try {
+        document.execCommand('copy');
+        const prevLabel = els.copyLabel.textContent;
+        els.copyLabel.textContent = 'Copied!';
+        showToast(`Copied ${countWords(textToCopy).toLocaleString()} words to clipboard.`, 2500);
+        setTimeout(() => {
+          els.copyLabel.textContent = prevLabel;
+        }, 1500);
+      } catch (err) {
+        showToast('Copy failed in this browser context.', 3000);
+      } finally {
+        document.body.removeChild(tempArea);
+      }
+    });
+
+    // Delete / Clear current script
+    els.deleteBtn.addEventListener('click', () => {
+      clearLoopTimer();
+      state.currentIndex = 0;
+      state.fullScriptText = '';
+      state.mode = 'cleared';
+      els.scriptOutput.textContent = '';
+      els.scriptContainer.scrollTop = 0;
+      syncUI();
+      showToast('Script cleared. Press "Next Script" to write a new ~1,200-word script.', 3500);
+    });
+
+    // Keep hand aligned on scroll or viewport resize
+    els.scriptContainer.addEventListener('scroll', () => {
+      if (state.mode === 'writing' || state.mode === 'erasing') {
+        positionHandAtCaret();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (state.mode === 'writing' || state.mode === 'erasing') {
+        positionHandAtCaret();
+      }
+    });
+
+    // Boot application
+    syncUI();
+    initPythonEngine();
+  </script>
+</body>
+</html>
